@@ -1,0 +1,46 @@
+name: Multi-Board CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  isolation-and-tools:
+    name: Architecture Isolation & Signer Self-Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check boot/ & shared/ have zero HW includes
+        run: python3 tools/check_isolation.py
+      - name: Run img_sign.py self-test
+        run: python3 tools/img_sign.py --self-test
+
+  host-sim:
+    name: Build & Test (host_sim)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build host_sim (WARN_LEVEL=3)
+        run: make BOARD=host_sim WARN_LEVEL=3 all
+      - name: Run host unit tests
+        run: make BOARD=host_sim WARN_LEVEL=3 test
+
+  cross-compile:
+    name: Cross-Compile (${{ matrix.board }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        board: [ stm32_f446re, ti_generic ]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install arm-none-eabi-gcc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi
+      - name: Build & sign ${{ matrix.board }}
+        run: make BOARD=${{ matrix.board }} WARN_LEVEL=3 all
